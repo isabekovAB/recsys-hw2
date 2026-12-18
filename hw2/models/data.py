@@ -109,3 +109,20 @@ def load_data(data_dir, n_users=1000, max_items=6000, seed=42):
     )
     catalog = pd.Index(frequency["item"].head(max_items), name="item")
     return frames, catalog, raw_counts
+
+def load_metadata(data_dir, catalog):
+    """загрузить заголовок и начало текста для статей из каталогаз"""
+    path = Path(data_dir) / "zen_dataset" / "item_meta.gz"
+    wanted = set(catalog)
+    rows = []
+
+    csv.field_size_limit(64 * 1024 * 1024)
+
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            item = int(row["itemId"])
+            if item in wanted:
+                rows.append((item, row["title"], row["content"][:1200]))
+
+    meta = pd.DataFrame(rows, columns=["item", "title", "content"])
+    return meta.set_index("item").reindex(catalog).fillna("")
