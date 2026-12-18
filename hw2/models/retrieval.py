@@ -91,3 +91,48 @@ def build_i2i(history, catalog, meta, k=80, beta=0.3):
         "source", "candidate", "retrieval_score", "graph_score",
         "content_score", "cooccurrence", "anchor_support", "candidate_support",
     ])
+
+def candidate_lists(scored_pairs, known, catalog, m=100):
+    """соберём персональные пулы до и после фильтра при общем лимите m"""
+    catalog = set(catalog)
+    ordered = scored_pairs.sort_values(
+        ["source", "retrieval_score", "candidate"],
+        ascending=[True, False, True],
+    )
+
+    neighbors = {}
+    for source, group in ordered.groupby("source", sort=False):
+        items = []
+        columns = group[["candidate", "keep"]]
+        for rank, (candidate, keep) in enumerate(
+            columns.itertuples(index=False, name=None), start=1
+        ):
+            items.append((candidate, 1 / (60 + rank), keep))
+        neighbors[source] = items
+
+    before = {}
+    after = {}
+
+    for user, group in known.groupby("user", sort=False):
+        seen = set(group["item"])
+        anchors = set(group.loc[group["rating"].eq(1), "item"]) & catalog
+        raw_scores = {}
+        kept_scores = {}
+
+        for source in sorted(anchors):
+            for item, weight, keep in neighbors.get(source, []):
+                if item in seen:
+                    continue
+
+                raw_scores[item] = raw_scores.get(item, 0.0) + weight
+                if keep:
+                    kept_scores[item] = kept_scores.get(item, 0.0) + weight
+
+        before[user] = sorted(
+            raw_scores, key=lambda item: (-raw_scores[item], item)
+        )[:m]
+        after[user] = sorted(
+            kept_scores, key=lambda item: (-kept_scores[item], item)
+        )[:m]
+
+    return before, after
