@@ -123,3 +123,29 @@ def fit_attraction(scored_pairs, history, train, seed=42):
     kept["attraction"] = model.predict_proba(kept[FEATURES])[:, 1]
 
     return kept, observations
+
+def recommend_i2i(pairs, known, score_column, k=10):
+    """Собрать персональный top-k по лучшему баллу кандидата среди опор."""
+    neighbors = {}
+    for source, group in pairs.groupby("source", sort=False):
+        neighbors[source] = list(zip(group["candidate"], group[score_column]))
+
+    recommendations = {}
+
+    for user, group in known.groupby("user", sort=False):
+        seen = set(group["item"])
+        anchors = group.loc[group["rating"].eq(1), "item"]
+        scores = {}
+
+        for source in anchors:
+            for candidate, score in neighbors.get(source, []):
+                if candidate in seen:
+                    continue
+                if candidate not in scores or score > scores[candidate]:
+                    scores[candidate] = score
+
+        recommendations[user] = sorted(
+            scores, key=lambda item: (-scores[item], item)
+        )[:k]
+
+    return recommendations
